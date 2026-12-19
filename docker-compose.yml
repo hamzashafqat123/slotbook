@@ -1,0 +1,61 @@
+x-app: &app
+  build: .
+  image: slotbook:latest
+  environment: &app-env
+    APP_NAME: SlotBook
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?Set APP_KEY, e.g. run "php artisan key:generate --show"}
+    APP_URL: http://localhost:8301
+    LOG_CHANNEL: stderr
+    DB_CONNECTION: pgsql
+    DB_HOST: db
+    DB_PORT: 5432
+    DB_DATABASE: slotbook
+    DB_USERNAME: slotbook
+    DB_PASSWORD: ${DB_PASSWORD:-slotbook}
+    CACHE_STORE: database
+    SESSION_DRIVER: database
+    QUEUE_CONNECTION: database
+    MAIL_MAILER: log
+    SLOTBOOK_DEMO_MODE: "false"
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    ports:
+      - "8301:80"
+    environment:
+      <<: *app-env
+      RUN_MIGRATIONS: "true"
+      SEED_DEMO: "true"
+
+  queue:
+    <<: *app
+    command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=10"]
+
+  scheduler:
+    <<: *app
+    command: ["php", "artisan", "schedule:work"]
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: slotbook
+      POSTGRES_USER: slotbook
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-slotbook}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U slotbook -d slotbook"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
